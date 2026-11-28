@@ -35,6 +35,36 @@ interface Report {
   feedback: Feedback | null
 }
 
+// Sample report for /report?s=demo — lets the flow be previewed without a real
+// pupil. Nothing is read from or written to the database, and no email is sent.
+const DEMO_REPORT: Report = {
+  child_name: 'Alfie Beckles',
+  session_title: 'Intermediate Coding',
+  survey_required: true,
+  survey_done: false,
+  brand: 'Creative IQ',
+  accent: '#4d8f0f',
+  logo: '/creative-iq-logo.png',
+  contact_email: 'info@creative-iq.co.uk',
+  feedback: {
+    level: 'Beginner',
+    date: '2026-12-10',
+    day: '10',
+    lesson_focus: 'Sphero robot maze challenge',
+    understanding: 5,
+    troubleshooting: 4,
+    design: 5,
+    time_intro: 'Recap of the term and the final maze layout',
+    time_build: '45 mins',
+    time_play: 'Robot races around the maze',
+    what_learned: 'This term Alfie learned to program precise turns, use loops to repeat a path, and debug when the robot overshot a corner.',
+    remarks: 'Alfie has grown hugely in confidence this term and regularly helped classmates who were stuck. A brilliant term!',
+    learn_more: 'Conditional logic so the robot can make its own decisions.',
+    safeguarding: 'No concerns.',
+    drive_link: null,
+  },
+}
+
 export default function ReportPage() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 px-4 py-8">
@@ -48,6 +78,7 @@ export default function ReportPage() {
 function ReportView() {
   const supabase = createClient()
   const studentId = useSearchParams().get('s') || ''
+  const isDemo = studentId === 'demo'
 
   const [report, setReport] = useState<Report | null>(null)
   const [loading, setLoading] = useState(true)
@@ -58,15 +89,21 @@ function ReportView() {
   useEffect(() => {
     async function load() {
       if (!studentId) { setLoading(false); return }
+      if (isDemo) { setReport(DEMO_REPORT); setLoading(false); return }
       const { data } = await supabase.rpc('get_report', { p_student: studentId })
       setReport((data as Report) || null)
       setLoading(false)
     }
     load()
-  }, [studentId, supabase])
+  }, [studentId, isDemo, supabase])
 
   async function submit() {
     if (answers.some(a => !a)) { setError('Please answer every question.'); return }
+    if (isDemo) {
+      setReport({ ...DEMO_REPORT, survey_done: true })
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     setSubmitting(true)
     setError('')
     const res = await fetch('/api/submit-survey', {
