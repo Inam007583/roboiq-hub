@@ -247,6 +247,11 @@ export default function AdminPage() {
     await supabase.from('venues').update({ active }).eq('id', id)
     await loadAll()
   }
+  async function setVenueSurveyGate(id: string, on: boolean) {
+    const { error } = await supabase.from('venues').update({ survey_gated: on }).eq('id', id)
+    if (error) { alert(`Could not update survey gate: ${error.message}`); return }
+    await loadAll()
+  }
   async function saveVenueReview(id: string, current: string | null) {
     const url = (reviewDrafts[id] ?? current ?? '').trim()
     setSavingReview(id)
@@ -620,6 +625,16 @@ export default function AdminPage() {
                       {savingReview === v.id ? 'Saving…' : 'Save link'}
                     </button>
                   </div>
+                  <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!v.survey_gated}
+                      onChange={e => setVenueSurveyGate(v.id, e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    End-of-term survey gate
+                    <span className="text-xs text-gray-400">— parents answer the survey before the report unlocks</span>
+                  </label>
                 </div>
               )
             })}

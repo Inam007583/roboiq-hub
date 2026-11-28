@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
   const { data: student, error: fetchError } = await supabase
     .from('students')
-    .select(`*, sessions ( title, date, instructor_id, org_id, venues ( name, review_url ) )`)
+    .select(`*, sessions ( title, date, instructor_id, org_id, venues ( name, review_url, survey_gated ) )`)
     .eq('id', studentId)
     .single()
 
@@ -220,6 +220,39 @@ export async function POST(request: Request) {
     </div>
   </div>`
 
+  // End-of-term survey gate: for gated venues, the parent gets a link to a short
+  // survey; the feedback unlocks on that page once they submit it.
+  const surveyGated = !!(student.sessions as { venues?: { survey_gated?: boolean } } | null)?.venues?.survey_gated
+  const reportUrl = `${appUrl}/report?s=${encodeURIComponent(studentId)}`
+  const gatedHtml = `
+  <div style="background:#ffffff;padding:24px 16px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+    <div style="width:100%;max-width:600px;margin:0 auto;background:#fff;border:1px solid #eeeeee;border-radius:16px;overflow:hidden;">
+      <div style="background:#ffffff;padding:26px 24px 18px;text-align:center;border-bottom:3px solid ${brandAccent};">
+        <img src="${brandLogo}" alt="${esc(brandName)}" width="150" style="width:150px;max-width:62%;height:auto;" />
+        <p style="margin:12px 0 0;color:#6b7280;font-size:12px;font-weight:700;letter-spacing:.08em;">END-OF-TERM REPORT</p>
+      </div>
+      <div style="padding:24px 22px;">
+        <p style="margin:0 0 14px;font-size:15px;color:#111827;line-height:1.6;">
+          Hi,<br><br>
+          <strong>${esc(childName)}</strong>'s end-of-term report from <strong>${esc(sessionTitle)}</strong> is ready!
+        </p>
+        <p style="margin:0 0 18px;font-size:15px;color:#111827;line-height:1.6;">
+          We're planning an exciting Spring Term 2027. Please answer three quick questions to help us shape it —
+          your child's report will appear straight after.
+        </p>
+        <div style="margin:0 0 10px;">${button(reportUrl, 'Complete the survey &amp; view the report', brandAccent)}</div>
+        ${instructorName ? `<p style="margin:20px 0 0;font-size:14px;color:#374151;">Warm regards,<br><strong>${esc(instructorName)}</strong></p>` : ''}
+      </div>
+      <div style="background:#f9fafb;padding:18px 22px;border-top:1px solid #eee;">
+        <p style="margin:0;font-size:13px;color:#6b7280;line-height:1.6;">
+          For any queries, email us at
+          <a href="mailto:${brandContactEmail}" style="color:${brandAccent};">${esc(brandContactEmail)}</a>
+          or call <strong>${esc(brandContactPhone)}</strong>.
+        </p>
+      </div>
+    </div>
+  </div>`
+
   // TEST: while TEST_REDIRECT_EMAIL is set, deliver to that inbox instead of the
   // real parent (Resend test mode only delivers to your own address).
   const redirectTo = process.env.TEST_REDIRECT_EMAIL
@@ -233,8 +266,10 @@ export async function POST(request: Request) {
     from: `${brandName} <${brandFrom}>`,
     to,
     ...(brandReplyTo ? { replyTo: brandReplyTo } : {}),
-    subject: `${childName}'s feedback — ${sessionTitle}`,
-    html: testBanner + html,
+    subject: surveyGated
+      ? `${childName}'s end-of-term report is ready`
+      : `${childName}'s feedback — ${sessionTitle}`,
+    html: testBanner + (surveyGated ? gatedHtml : html),
   })
 
   if (sendError) {

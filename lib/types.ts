@@ -36,6 +36,7 @@ export interface VenueRow {
   requires_photos: boolean | null
   active: boolean | null
   review_url: string | null
+  survey_gated: boolean | null
 }
 
 export interface SessionInstructor {
