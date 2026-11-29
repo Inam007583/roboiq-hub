@@ -205,11 +205,11 @@ export default function ImportStudents({
 
   const field = (key: FieldKey, label: string) => (
     <div>
-      <label className="block text-xs font-semibold text-gray-700 mb-1">{label}</label>
+      <label className="label">{label}</label>
       <select
         value={map[key]}
         onChange={e => setMap({ ...map, [key]: e.target.value })}
-        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white"
+        className="field"
       >
         <option value="">— None —</option>
         {headers.map(h => <option key={h} value={h}>{h}</option>)}
@@ -218,18 +218,18 @@ export default function ImportStudents({
   )
 
   return (
-    <section className="bg-white rounded-xl shadow-sm p-6 mb-6">
-      <h2 className="text-xl font-semibold text-gray-900 mb-1">Class rosters</h2>
+    <section className="clay p-6 mb-6">
+      <h2 className="text-xl font-black mb-1">Class rosters</h2>
       <p className="text-sm text-gray-500 mb-4">
         Import each class once from Pebble (Excel). Every new session you add for that venue is auto-filled with these students — you only update when a child joins or leaves.
       </p>
 
       <div className="mb-4 max-w-sm">
-        <label className="block text-xs font-semibold text-gray-700 mb-1">Venue</label>
+        <label className="label">Venue</label>
         <select
           value={venueId}
           onChange={e => onVenue(e.target.value)}
-          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white"
+          className="field"
         >
           <option value="">— Select venue —</option>
           {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -241,9 +241,9 @@ export default function ImportStudents({
           {/* Current roster */}
           <p className="text-sm font-semibold text-gray-700 mb-2">Current roster ({roster.length})</p>
           {roster.length === 0 ? (
-            <p className="text-sm text-gray-400 mb-4">No students yet — upload a Pebble file below.</p>
+            <p className="text-sm text-slate-500 mb-4">No students yet — upload a Pebble file below.</p>
           ) : (
-            <div className="overflow-y-auto max-h-56 border border-gray-100 rounded-lg mb-4">
+            <div className="overflow-y-auto max-h-56 clay-inset bg-white mb-4">
               <table className="text-sm w-full">
                 <tbody>
                   {roster.map(r => (
@@ -263,22 +263,22 @@ export default function ImportStudents({
           {/* Add one student manually (e.g. paid the company directly, not via Pebble) */}
           <p className="text-sm font-semibold text-gray-700 mb-2">Add a student manually</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-center mb-2">
-            <input value={mName} onChange={e => setMName(e.target.value)} placeholder="Student name" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-            <input value={mLevel} onChange={e => setMLevel(e.target.value)} placeholder="Level (optional)" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-            <input value={mEmail} onChange={e => setMEmail(e.target.value)} placeholder="Parent email" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-            <input value={mEmail2} onChange={e => setMEmail2(e.target.value)} placeholder="Parent email 2 (optional)" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+            <input value={mName} onChange={e => setMName(e.target.value)} placeholder="Student name" className="field" />
+            <input value={mLevel} onChange={e => setMLevel(e.target.value)} placeholder="Level (optional)" className="field" />
+            <input value={mEmail} onChange={e => setMEmail(e.target.value)} placeholder="Parent email" className="field" />
+            <input value={mEmail2} onChange={e => setMEmail2(e.target.value)} placeholder="Parent email 2 (optional)" className="field" />
           </div>
-          <button onClick={addOne} disabled={addingOne} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap mb-5">
+          <button onClick={addOne} disabled={addingOne} className="btn btn-brand mb-5">
             {addingOne ? 'Adding...' : 'Add student'}
           </button>
 
           {/* Upload to replace roster */}
-          <label className="block text-xs font-semibold text-gray-700 mb-1">Upload Pebble file (.xlsx) to set / replace this roster</label>
+          <label className="label">Upload Pebble file (.xlsx) to set / replace this roster</label>
           <input
             type="file"
             accept=".xlsx,.xls"
             onChange={handleFile}
-            className="w-full text-sm text-gray-700 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white file:text-sm file:font-medium hover:file:bg-indigo-700 mb-4"
+            className="w-full text-sm text-gray-700 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-brand-strong file:text-white file:text-sm file:font-medium hover:file:opacity-90 mb-4"
           />
 
           {headers.length > 0 && (
@@ -297,10 +297,10 @@ export default function ImportStudents({
                 return (
                   <>
                     <div className="flex items-center gap-4 mb-2 text-sm">
-                      <span className="text-green-700 font-medium">✓ {validCount} with a valid parent email</span>
+                      <span className="text-brand-strong font-semibold">✓ {validCount} with a valid parent email</span>
                       {missingCount > 0 && <span className="text-amber-700 font-medium">⚠ {missingCount} need checking</span>}
                     </div>
-                    <div className="overflow-y-auto max-h-56 border border-gray-100 rounded-lg mb-4">
+                    <div className="overflow-y-auto max-h-56 clay-inset bg-white mb-4">
                       <table className="text-sm w-full">
                         <thead className="sticky top-0 bg-gray-50">
                           <tr className="text-left text-gray-500">
@@ -329,7 +329,7 @@ export default function ImportStudents({
               <button
                 onClick={doImport}
                 disabled={importing}
-                className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+                className="btn btn-brand"
               >
                 {importing ? 'Saving...' : `Set roster (${rows.length} students)`}
               </button>

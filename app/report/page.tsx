@@ -4,6 +4,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { SURVEY_TITLE, SURVEY_INTRO, SURVEY_QUESTIONS } from '@/lib/survey'
+import RobotArt, { ProgrammesShowcase } from '@/app/components/RobotArt'
+import { useBrandColor } from '@/app/components/ui'
 
 interface Feedback {
   level: string | null
@@ -67,8 +69,8 @@ const DEMO_REPORT: Report = {
 
 export default function ReportPage() {
   return (
-    <main className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 px-4 py-8">
-      <Suspense fallback={<p className="text-center text-gray-500">Loading…</p>}>
+    <main className="min-h-screen px-4 py-8">
+      <Suspense fallback={<p className="text-center text-ink-muted font-display text-lg">Loading…</p>}>
         <ReportView />
       </Suspense>
     </main>
@@ -85,6 +87,7 @@ function ReportView() {
   const [answers, setAnswers] = useState<string[]>(SURVEY_QUESTIONS.map(() => ''))
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  useBrandColor(report?.accent)
 
   useEffect(() => {
     async function load() {
@@ -118,11 +121,14 @@ function ReportView() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  if (loading) return <p className="text-center text-gray-500">Loading…</p>
+  if (loading) return <p className="text-center text-ink-muted font-display text-lg">Loading…</p>
   if (!report) {
     return (
-      <Card accent="#4d8f0f">
-        <p className="text-gray-700 text-center">We couldn&apos;t find this report. Please use the link from your email.</p>
+      <Card accent="#7c5cff">
+        <div className="text-center">
+          <RobotArt spot="empty" size={90} className="mb-3" />
+          <p className="text-ink-muted">We couldn&apos;t find this report. Please use the link from your email.</p>
+        </div>
       </Card>
     )
   }
@@ -135,48 +141,65 @@ function ReportView() {
       label={showSurvey ? 'QUICK SURVEY' : 'END-OF-TERM REPORT'}>
       {showSurvey ? (
         <>
-          <h1 className="text-xl font-bold text-gray-900 mb-3">{SURVEY_TITLE}</h1>
-          {SURVEY_INTRO.map(p => <p key={p} className="text-sm text-gray-600 mb-2 leading-relaxed">{p}</p>)}
-          <p className="text-sm text-gray-600 mb-5 leading-relaxed">
-            Once you submit, <strong>{report.child_name}</strong>&apos;s report will appear straight away.
+          <div className="flex items-center gap-4 mb-4">
+            <RobotArt spot="survey" size={78} />
+            <h1 className="text-2xl font-black leading-tight">{SURVEY_TITLE}</h1>
+          </div>
+          {SURVEY_INTRO.map(p => <p key={p} className="text-sm text-ink-muted mb-2 leading-relaxed">{p}</p>)}
+          <p className="text-sm mb-6 leading-relaxed rounded-2xl px-4 py-3 bg-brand-soft text-brand-strong font-semibold">
+            Answer 3 quick questions and {report.child_name}&apos;s report appears straight away.
           </p>
 
-          <div className="space-y-6">
+          {/* progress */}
+          <div className="flex items-center gap-2 mb-6" aria-hidden="true">
+            {SURVEY_QUESTIONS.map((_, i) => (
+              <span key={i} className="h-2 flex-1 rounded-full transition-colors"
+                style={{ background: answers[i] ? 'var(--brand)' : '#e2e8f0' }} />
+            ))}
+          </div>
+
+          <div className="space-y-8">
             {SURVEY_QUESTIONS.map((q, i) => (
               <fieldset key={i}>
-                <legend className="text-sm font-semibold text-gray-900 mb-2">{i + 1}. {q.question}</legend>
+                <legend className="font-display text-base font-black text-ink mb-3">
+                  <span className="inline-grid place-items-center w-7 h-7 mr-2 rounded-full bg-brand-strong text-white text-sm align-middle">{i + 1}</span>
+                  {q.question}
+                </legend>
                 <div className="space-y-2">
-                  {q.options.map(opt => (
-                    <label key={opt}
-                      className="flex items-start gap-3 p-3 border rounded-lg cursor-pointer text-sm text-gray-800 transition"
-                      style={answers[i] === opt ? { borderColor: accent, background: `${accent}10` } : { borderColor: '#e5e7eb' }}>
-                      <input type="radio" name={`q${i}`} checked={answers[i] === opt}
-                        onChange={() => setAnswers(prev => prev.map((a, j) => (j === i ? opt : a)))}
-                        className="mt-0.5" style={{ accentColor: accent }} />
-                      <span>{opt}</span>
-                    </label>
-                  ))}
+                  {q.options.map(opt => {
+                    const on = answers[i] === opt
+                    return (
+                      <label key={opt}
+                        className={`flex items-center gap-3 p-3.5 rounded-2xl cursor-pointer text-sm border-2 transition active:scale-[0.99] ${on ? 'border-brand bg-brand-soft font-semibold' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                        <input type="radio" name={`q${i}`} checked={on}
+                          onChange={() => { setAnswers(prev => prev.map((a, j) => (j === i ? opt : a))); setError('') }}
+                          className="w-5 h-5 shrink-0" />
+                        <span>{opt}</span>
+                      </label>
+                    )
+                  })}
                 </div>
-                {q.note && <p className="text-xs text-gray-500 mt-2">{q.note}</p>}
+                {q.note && <p className="text-xs text-ink-muted mt-2">{q.note}</p>}
               </fieldset>
             ))}
           </div>
 
-          {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
-          <button onClick={submit} disabled={submitting}
-            className="w-full mt-6 text-white py-3 rounded-xl font-semibold disabled:opacity-50"
-            style={{ background: accent }}>
+          {error && <p role="alert" className="text-sm text-red-700 mt-4">{error}</p>}
+          <button onClick={submit} disabled={submitting} className="btn btn-brand w-full mt-8 text-base min-h-[52px]">
             {submitting ? 'Submitting…' : 'Submit & view report'}
           </button>
         </>
       ) : report.feedback ? (
-        <FeedbackView report={report} feedback={report.feedback} accent={accent} />
+        <>
+          <FeedbackView report={report} feedback={report.feedback} />
+          <ProgrammesShowcase className="mt-10 pt-8 border-t border-slate-100" />
+        </>
       ) : (
-        <p className="text-gray-700 text-center">This report isn&apos;t available yet.</p>
+        <p className="text-ink-muted text-center">This report isn&apos;t available yet.</p>
       )}
 
       {report.contact_email && (
-        <p className="text-center text-xs text-gray-400 mt-8">For any queries, email {report.contact_email}</p>
+        <p className="text-center text-xs text-ink-muted mt-8">For any queries, email {report.contact_email}</p>
       )}
     </Card>
   )
@@ -186,52 +209,41 @@ function Card({ accent, logo, brand, label, children }: {
   accent: string; logo?: string | null; brand?: string | null; label?: string; children: React.ReactNode
 }) {
   return (
-    <div className="bg-white rounded-2xl shadow-lg w-full max-w-xl mx-auto overflow-hidden">
-      <div className="px-6 py-6 text-center" style={{ borderBottom: `3px solid ${accent}` }}>
+    <div className="clay pop-in w-full max-w-xl mx-auto overflow-hidden"
+      style={{ '--brand': accent } as React.CSSProperties}>
+      <div className="px-6 pt-6 pb-5 text-center border-b-2 border-slate-100"
+        style={{ background: 'linear-gradient(180deg, #fff, var(--brand-soft))' }}>
         {logo && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={logo} alt={brand || ''} className="mx-auto h-14 w-auto" />
         )}
-        {label && <p className="text-gray-500 text-xs font-bold tracking-widest mt-2">{label}</p>}
+        {label && <p className="text-ink-muted text-xs font-bold tracking-widest mt-3">{label}</p>}
       </div>
-      <div className="p-6">{children}</div>
+      <div className="p-6 sm:p-8">{children}</div>
     </div>
   )
 }
 
-function FeedbackView({ report, feedback: f, accent }: { report: Report; feedback: Feedback; accent: string }) {
-  const Row = ({ label, value }: { label: string; value: unknown }) =>
-    value == null || value === '' ? null : (
-      <div className="flex gap-3 py-1.5 text-sm">
-        <span className="w-2/5 text-gray-500">{label}</span>
-        <span className="flex-1 text-gray-900 break-words">{String(value)}</span>
-      </div>
-    )
-  const Note = ({ label, value }: { label: string; value: unknown }) =>
-    value == null || value === '' ? null : (
-      <div className="mt-3">
-        <p className="text-sm text-gray-500">{label}</p>
-        <p className="text-sm text-gray-900 leading-relaxed break-words">{String(value)}</p>
-      </div>
-    )
-  const Heading = ({ children }: { children: React.ReactNode }) => (
-    <p className="mt-6 mb-1 text-xs font-bold tracking-wider uppercase" style={{ color: accent }}>{children}</p>
-  )
-
+function FeedbackView({ report, feedback: f }: { report: Report; feedback: Feedback }) {
   return (
-    <>
-      {report.survey_required && (
-        <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-4">
-          Thank you for completing the survey!
+    <div className="pop-in">
+      {report.survey_required ? (
+        <div className="flex items-center gap-4 mb-5 rounded-2xl p-4 bg-brand-soft">
+          <RobotArt spot="celebrate" size={70} />
+          <div>
+            <p className="font-display text-lg font-black text-brand-strong">Thank you!</p>
+            <p className="text-sm">Here is <strong>{report.child_name}</strong>&apos;s report from <strong>{report.session_title}</strong>.</p>
+          </div>
+        </div>
+      ) : (
+        <p className="text-base">
+          Here is <strong>{report.child_name}</strong>&apos;s report from <strong>{report.session_title}</strong>.
         </p>
       )}
-      <p className="text-base text-gray-900">
-        Here is <strong>{report.child_name}</strong>&apos;s report from <strong>{report.session_title}</strong>.
-      </p>
 
       <Heading>Lesson</Heading>
       <Row label="Level" value={f.level} />
-      <Row label="Date" value={f.date} />
+      <Row label="Date" value={f.date ? new Date(f.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : null} />
       <Row label="Day" value={f.day} />
       <Row label="Lesson Focus" value={f.lesson_focus} />
 
@@ -253,10 +265,29 @@ function FeedbackView({ report, feedback: f, accent }: { report: Report; feedbac
 
       {f.drive_link && (
         <a href={f.drive_link} target="_blank" rel="noopener noreferrer"
-          className="inline-block mt-6 text-white text-sm font-semibold px-5 py-3 rounded-xl bg-indigo-600">
+          className="btn btn-brand mt-7">
           View session photos
         </a>
       )}
-    </>
+    </div>
   )
 }
+
+// Report layout pieces (module scope so React doesn't recreate them each render)
+const Row = ({ label, value }: { label: string; value: unknown }) =>
+  value == null || value === '' ? null : (
+    <div className="flex gap-3 py-2 text-sm border-b border-slate-100 last:border-0">
+      <span className="w-2/5 text-ink-muted">{label}</span>
+      <span className="flex-1 font-semibold break-words">{String(value)}</span>
+    </div>
+  )
+const Note = ({ label, value }: { label: string; value: unknown }) =>
+  value == null || value === '' ? null : (
+    <div className="clay-inset p-4 mt-3">
+      <p className="text-xs font-bold text-ink-muted">{label}</p>
+      <p className="text-sm leading-relaxed break-words mt-1">{String(value)}</p>
+    </div>
+  )
+const Heading = ({ children }: { children: React.ReactNode }) => (
+  <p className="mt-7 mb-1 text-xs font-black tracking-wider uppercase text-brand-strong">{children}</p>
+)

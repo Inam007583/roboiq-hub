@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import type { Session, Student, StudentFieldValue } from '@/lib/types'
-import Link from 'next/link'
+import { AppHeader, NEUTRAL_BRAND, ProgressRing, useBrandColor } from '@/app/components/ui'
 
 export default function SessionDetail() {
   const params = useParams()
@@ -17,6 +17,9 @@ export default function SessionDetail() {
   const [loading, setLoading] = useState(true)
   const [sendingId, setSendingId] = useState<string | null>(null)
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null)
+  const [me, setMe] = useState<{ role: string | null; full_name: string | null } | null>(null)
+  const [org, setOrg] = useState<{ name: string | null; slug: string | null; accent_color: string | null; logo_path: string | null } | null>(null)
+  useBrandColor(org?.accent_color)
 
   const sessionId = params.id as string
 
@@ -29,7 +32,8 @@ export default function SessionDetail() {
       }
 
       // Blocked (removed) accounts can't use the app
-      const { data: me } = await supabase.from('profiles').select('active').eq('id', user.id).single()
+      const { data: me } = await supabase.from('profiles').select('active, role, full_name').eq('id', user.id).single()
+      setMe(me)
       if (me && me.active === false) {
         await supabase.auth.signOut()
         router.push('/login?error=' + encodeURIComponent('Your access has been removed. Please contact your admin.'))
@@ -49,6 +53,12 @@ export default function SessionDetail() {
         .order('full_name')
 
       setSession(sessionData)
+      // Brand colour + logo for this session's organisation
+      if (sessionData?.org_id) {
+        const { data: o } = await supabase.from('organizations')
+          .select('name, slug, accent_color, logo_path').eq('id', sessionData.org_id).maybeSingle()
+        setOrg(o)
+      }
       setStudents(studentsData || [])
       setDriveLink(sessionData?.photo_drive_link || '')
       setLoading(false)
@@ -156,7 +166,7 @@ export default function SessionDetail() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Loading...</p>
+        <p className="text-ink-muted font-display text-lg">Loading…</p>
       </div>
     )
   }
@@ -164,51 +174,72 @@ export default function SessionDetail() {
   if (!session) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Session not found.</p>
+        <p className="text-ink-muted font-display text-lg">Session not found.</p>
       </div>
     )
   }
 
   const requiresPhotos = session.venues?.requires_photos
   const isCompleted = session.status === 'completed'
+  const isRoboThink = (org?.slug || '') === 'robothink' || session.venues?.brand === 'robothink'
+  const brandColor = org?.accent_color || (isRoboThink ? '#1c9ad6' : NEUTRAL_BRAND)
+  const sentCount = students.filter(s => s.feedback_sent_at).length
+  const prettyDate = session.date
+    ? new Date(session.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+    : ''
+
+  async function signOut() {
+    await supabase.auth.signOut()
+    router.push('/login')
+  }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-indigo-50 to-purple-50 p-6">
-      <div className="max-w-4xl mx-auto">
-        <Link href="/dashboard" className="text-sm text-gray-600 hover:text-gray-900 mb-4 inline-block">
-          ← Back to Dashboard
-        </Link>
-
+    <div className="min-h-screen pb-16"
+      style={{ '--brand': brandColor } as React.CSSProperties}>
+      <AppHeader
+        logo={org?.logo_path || (isRoboThink ? '/robothink-logo.png' : '/creative-iq-logo.png')}
+        brandName={org?.name || (isRoboThink ? 'RoboThink' : 'Creative IQ')}
+        isAdmin={me?.role === 'admin'}
+        current="session"
+        userName={me?.full_name}
+        onSignOut={signOut}
+      />
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 mt-8">
         {/* Session header */}
-        <div className="bg-white rounded-xl shadow-sm p-6 mb-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">{session.title}</h1>
-              <p className="text-gray-600 mt-1">{session.date} at {session.time}</p>
-              <p className="text-gray-600">{session.venues?.name}</p>
-            </div>
-            <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-              isCompleted ? 'bg-green-100 text-green-700' : 'bg-indigo-100 text-indigo-700'
-            }`}>
+        <div className="clay pop-in p-6 sm:p-7 mb-6 flex items-center gap-6"
+          style={{ background: 'linear-gradient(135deg, rgb(255 255 255 / 0.95) 45%, var(--brand-soft))' }}>
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">{session.venues?.name}</p>
+            <h1 className="text-3xl sm:text-4xl font-black mt-1 leading-tight">{session.title}</h1>
+            <p className="text-ink-muted mt-2 font-semibold">{prettyDate}{session.time ? ` · ${session.time.slice(0, 5)}` : ''}</p>
+            <span className={`chip text-sm mt-3 ${isCompleted ? 'bg-brand-soft text-brand-strong' : 'bg-slate-100 text-ink-muted'}`}>
               {isCompleted ? 'Completed' : 'Upcoming'}
             </span>
           </div>
+          {students.length > 0 && (
+            <ProgressRing value={sentCount / students.length} size={104} stroke={11}>
+              <div>
+                <p className="font-display text-2xl font-black leading-none">{sentCount}/{students.length}</p>
+                <p className="text-[11px] font-bold text-ink-muted mt-1">sent</p>
+              </div>
+            </ProgressRing>
+          )}
         </div>
         {/* Photo Upload Section — coming soon */}
-        <div className="bg-white rounded-xl shadow-sm p-6 mb-6">
+        <div className="clay p-6 mb-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-gray-900">Session Photos</h2>
-            <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full">Coming soon</span>
+            <h2 className="text-lg font-black">Session Photos</h2>
+            <span className="chip bg-slate-100 text-ink-muted">Coming soon</span>
           </div>
-          <p className="text-gray-400 text-sm mt-2">
+          <p className="text-ink-muted text-sm mt-2">
             In-app photo uploads are on the way. For now, share photos using the Drive link below.
           </p>
         </div>
 
         {/* Drive link for venues that require photos */}
         {requiresPhotos && (
-          <div className="bg-purple-50 border-2 border-purple-200 rounded-xl p-5 mb-6">
-            <label className="block text-sm font-semibold text-purple-900 mb-2">
+          <div className="clay bg-violet-50 border-violet-200 p-5 mb-6">
+            <label className="label !text-violet-900 !text-sm">
               Photo Folder Link (required)
             </label>
             <input
@@ -217,16 +248,16 @@ export default function SessionDetail() {
               onChange={(e) => setDriveLink(e.target.value)}
               placeholder="https://drive.google.com/drive/folders/..."
               disabled={isCompleted}
-              className="w-full px-4 py-2 border border-purple-300 rounded-lg focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 text-gray-900"
+              className="field"
             />
-            <p className="text-xs text-purple-700 mt-2">
+            <p className="text-xs text-violet-900 mt-2">
               Upload photos to a Google Drive folder, set sharing to &ldquo;Anyone with the link&rdquo;, and paste the URL here.
             </p>
           </div>
         )}
 
         {/* Students list */}
-        <h2 className="text-xl font-semibold mb-4 text-gray-900">
+        <h2 className="text-xl font-black mb-4">
           Students ({students.length})
         </h2>
 
@@ -247,12 +278,12 @@ export default function SessionDetail() {
         </div>
 
         {students.length > 0 && students.every(s => s.feedback_sent_at) && (
-          <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center mt-6">
-            <p className="text-green-800 font-medium">All feedback sent for this session</p>
+          <div className="clay bg-brand-soft border-brand-line p-4 text-center mt-6">
+            <p className="text-brand-strong font-display font-black">All feedback sent for this session</p>
           </div>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }
 
@@ -282,7 +313,7 @@ function StudentFeedbackCard({
     : ''
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+    <div className="clay overflow-hidden">
       {/* Top row */}
       <div className="p-4 flex items-center justify-between">
         <label className="flex items-center gap-3 cursor-pointer flex-1">
@@ -291,62 +322,67 @@ function StudentFeedbackCard({
             checked={student.attended || false}
             onChange={(e) => onChange('attended', e.target.checked)}
             disabled={isSent}
-            className="w-5 h-5 accent-indigo-600"
+            className="w-5 h-5"
           />
-          <span className="font-semibold text-lg text-gray-900">{student.full_name}</span>
+          <span className="grid place-items-center w-10 h-10 rounded-full font-display font-black text-white shrink-0" aria-hidden="true" style={{ background: avatarColor(student.full_name) }}>{(student.full_name || '?').trim().charAt(0).toUpperCase()}</span>
+          <span className="font-display font-black text-lg">{student.full_name}</span>
           {isSent && (
-            <span className="text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-full">
+            <span className="chip bg-brand-soft text-brand-strong">
               Sent {sentDate}
             </span>
           )}
         </label>
         <button
           onClick={onToggle}
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-800 px-3 py-1 rounded-lg hover:bg-indigo-50"
+          aria-expanded={isExpanded}
+          className={`btn btn-sm shrink-0 ${isExpanded || isSent ? 'btn-ghost' : 'btn-brand'}`}
         >
-          {isExpanded ? '▲ Hide feedback' : '▼ Add feedback'}
+          {isExpanded ? 'Hide' : isSent ? 'View' : 'Add feedback'}
+          <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" className={`transition ${isExpanded ? 'rotate-180' : ''}`}>
+            <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       </div>
 
       {/* Expanded feedback form */}
       {isExpanded && (
-        <div className="border-t border-gray-100 p-5 bg-gray-50/40 space-y-5">
+        <div className="border-t-2 border-slate-100 p-4 sm:p-5 bg-slate-50/70 space-y-4">
 
           {/* Parent emails — feedback goes to both. Second is optional. */}
-          <div className="bg-white rounded-lg p-4 border border-gray-100">
-            <p className="text-sm font-bold text-gray-900 mb-2">Parent email(s)</p>
+          <div className="clay-inset bg-white p-4">
+            <p className="font-display font-black mb-2">Parent email(s)</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Parent 1</label>
+                <label className="label">Parent 1</label>
                 <input
                   type="email"
                   value={student.parent_email || ''}
                   onChange={(e) => onChange('parent_email', e.target.value)}
                   disabled={isSent}
                   placeholder="parent@example.com"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 disabled:opacity-60"
+                  className="field"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Parent 2 (optional)</label>
+                <label className="label">Parent 2 (optional)</label>
                 <input
                   type="email"
                   value={student.parent_email_2 || ''}
                   onChange={(e) => onChange('parent_email_2', e.target.value)}
                   disabled={isSent}
                   placeholder="second parent@example.com"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 disabled:opacity-60"
+                  className="field"
                 />
               </div>
             </div>
-            <p className="text-xs text-gray-400 mt-1">The feedback email is sent to both addresses.</p>
+            <p className="text-xs text-ink-muted mt-1.5">The feedback email is sent to both addresses.</p>
           </div>
 
           {/* Date attended — only for flexible-day brands (e.g. RoboThink).
               Blank ⇒ the parent email uses the class/session date. */}
           {showAttendedDate && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-              <label className="block text-xs font-semibold text-amber-800 mb-1">
+            <div className="rounded-2xl border-2 border-amber-200 bg-amber-50 p-4">
+              <label className="label !text-amber-900">
                 Date attended (if different from the class day)
               </label>
               <input
@@ -354,9 +390,9 @@ function StudentFeedbackCard({
                 value={student.attended_on || ''}
                 onChange={(e) => onChange('attended_on', e.target.value)}
                 disabled={isSent}
-                className="px-3 py-2 border border-amber-300 rounded-lg text-sm text-gray-900 bg-white disabled:opacity-60"
+                className="field !w-auto"
               />
-              <p className="text-xs text-amber-700 mt-1">
+              <p className="text-xs text-amber-900 mt-1.5">
                 Leave blank to use the class date{sessionDate ? ` (${sessionDate})` : ''}.
               </p>
             </div>
@@ -374,24 +410,24 @@ function StudentFeedbackCard({
                   checked={student.is_repeat || false}
                   onChange={(e) => onChange('is_repeat', e.target.checked)}
                   disabled={isSent}
-                  className="w-4 h-4 accent-indigo-600"
+                  className="w-4 h-4"
                 />
-                <span className="text-sm font-medium text-gray-700">Repeat</span>
+                <span className="text-sm font-semibold">Repeat</span>
               </label>
             </div>
           </div>
 
           {/* 1. Understanding of Instructions */}
-          <div className="bg-white rounded-lg p-4 border border-gray-100">
-            <p className="text-sm font-bold text-gray-900 mb-2">1. Understanding of Instructions</p>
+          <div className="clay-inset bg-white p-4">
+            <p className="font-display font-black mb-2">1. Understanding of Instructions</p>
             <StarRating value={student.understanding_score} onChange={(v: number) => onChange('understanding_score', v)} disabled={isSent} />
-            <p className="text-xs text-gray-500 mt-2">1 = Challenging · 3 = Good Work · 5 = Ur a Star!</p>
+            <p className="text-xs text-ink-muted mt-2">1 = Challenging · 3 = Good Work · 5 = Ur a Star!</p>
           </div>
 
           {/* 2. Time Management */}
-          <div className="bg-white rounded-lg p-4 border border-gray-100">
-            <p className="text-sm font-bold text-gray-900 mb-3">2. Time Management</p>
-            <div className="grid grid-cols-3 gap-3">
+          <div className="clay-inset bg-white p-4">
+            <p className="font-display font-black mb-3">2. Time Management</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Field label="Intro & Pre-built" value={student.time_intro_score} onChange={(v: string) => onChange('time_intro_score', v)} disabled={isSent} placeholder="What they did" />
               <Field label="Build Time" value={student.time_build_score} onChange={(v: string) => onChange('time_build_score', v)} disabled={isSent} placeholder="e.g. 45 mins" />
               <Field label="Playtime & Activity" value={student.time_play_score} onChange={(v: string) => onChange('time_play_score', v)} disabled={isSent} placeholder="What they did" />
@@ -399,24 +435,24 @@ function StudentFeedbackCard({
           </div>
 
           {/* 3. Build, Coding & Overall */}
-          <div className="bg-white rounded-lg p-4 border border-gray-100">
-            <p className="text-sm font-bold text-gray-900 mb-3">3. Build, Coding & Overall Score</p>
-            <div className="grid grid-cols-2 gap-3">
+          <div className="clay-inset bg-white p-4">
+            <p className="font-display font-black mb-3">3. Build, Coding & Overall Score</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <SubScore label="Troubleshooting & Debugging" value={student.troubleshooting_score} onChange={(v: number | null) => onChange('troubleshooting_score', v)} disabled={isSent} />
               <SubScore label="Design & Creativity" value={student.design_score} onChange={(v: number | null) => onChange('design_score', v)} disabled={isSent} />
             </div>
           </div>
 
           {/* Text fields */}
-          <div className="bg-white rounded-lg p-4 border border-gray-100 space-y-3">
+          <div className="clay-inset bg-white p-4 space-y-3">
             <TextField label="What Did We Learn Today? *" value={student.what_learned_today} onChange={(v: string) => onChange('what_learned_today', v)} disabled={isSent} placeholder="Key takeaway from the session..." />
             <TextField label="Instructor Remarks *" value={student.instructor_remarks} onChange={(v: string) => onChange('instructor_remarks', v)} disabled={isSent} placeholder="Personal note for the parent..." />
             <TextField label="Let's Learn More About" value={student.learn_more_about} onChange={(v: string) => onChange('learn_more_about', v)} disabled={isSent} placeholder="What to focus on next time..." />
-            <p className="text-xs text-gray-400">* required before sending</p>
+            <p className="text-xs text-ink-muted">* required before sending</p>
           </div>
 
           {/* Safeguarding — included in the parent's email */}
-          <div className="bg-amber-50 rounded-lg p-4 border border-amber-200">
+          <div className="rounded-2xl border-2 border-amber-200 bg-amber-50 p-4">
             <TextField
               label="Safeguarding (shown to the parent)"
               value={student.safeguarding}
@@ -427,7 +463,7 @@ function StudentFeedbackCard({
           </div>
 
           {/* Per-student Drive link (photos) */}
-          <div className="bg-white rounded-lg p-4 border border-gray-100">
+          <div className="clay-inset bg-white p-4">
             <Field
               label="Photos — Drive Link (this student)"
               value={student.drive_link}
@@ -435,15 +471,15 @@ function StudentFeedbackCard({
               disabled={isSent}
               placeholder="https://drive.google.com/drive/folders/..."
             />
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-ink-muted mt-1.5">
               Set the folder to &ldquo;Anyone with the link&rdquo; — it&apos;s included in the parent&apos;s email.
             </p>
           </div>
 
           {/* Per-student submit */}
           {isSent ? (
-            <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-center">
-              <p className="text-green-800 text-sm font-medium">
+            <div className="rounded-2xl border-2 border-brand-line bg-brand-soft p-3 text-center">
+              <p className="text-brand-strong text-sm font-semibold">
                 Feedback sent to {[student.parent_email, student.parent_email_2].filter(Boolean).join(' and ')} on {sentDate}
               </p>
             </div>
@@ -451,9 +487,9 @@ function StudentFeedbackCard({
             <button
               onClick={onSubmit}
               disabled={sending}
-              className="w-full bg-indigo-600 text-white py-3 rounded-xl font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow"
+              className="btn btn-brand w-full text-base min-h-[52px]"
             >
-              {sending ? 'Sending...' : 'Submit & Send Feedback to Parent'}
+              {sending ? 'Sending…' : 'Submit & send to parent'}
             </button>
           )}
         </div>
@@ -478,14 +514,14 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-gray-700 mb-1">{label}</label>
+      <label className="label">{label}</label>
       <input
         type="text"
         value={value || ''}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         placeholder={placeholder}
-        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 text-gray-900"
+        className="field"
       />
     </div>
   )
@@ -506,14 +542,14 @@ function TextField({
 }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-gray-700 mb-1">{label}</label>
+      <label className="label">{label}</label>
       <textarea
         value={value || ''}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         placeholder={placeholder}
         rows={2}
-        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 resize-none text-gray-900"
+        className="field"
       />
     </div>
   )
@@ -534,16 +570,21 @@ function StarRating({
         <button
           key={star}
           type="button"
+          aria-label={`${star} out of 5`}
+          aria-pressed={(value || 0) >= star}
           onClick={() => !disabled && onChange(star)}
           disabled={disabled}
-          className={`text-3xl transition ${
-            (value || 0) >= star ? 'text-yellow-400' : 'text-gray-300'
-          } ${disabled ? 'cursor-default' : 'hover:scale-110 cursor-pointer'}`}
+          className={`w-11 h-11 grid place-items-center rounded-xl transition ${
+            (value || 0) >= star ? 'bg-amber-100' : 'bg-slate-100'
+          } ${disabled ? 'cursor-default' : 'hover:scale-110 active:scale-95 cursor-pointer'}`}
         >
-          ★
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+            <path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"
+              fill={(value || 0) >= star ? '#f59e0b' : '#cbd5e1'} />
+          </svg>
         </button>
       ))}
-      <span className="ml-3 text-sm font-medium text-gray-600">
+      <span className="ml-2 text-sm font-bold text-ink-muted">
         {value ? `${value}/5` : 'Not rated'}
       </span>
     </div>
@@ -563,12 +604,12 @@ function SubScore({
 }) {
   return (
     <div>
-      <p className="text-xs font-medium text-gray-700 mb-1">{label}</p>
+      <p className="label">{label}</p>
       <select
         value={value || ''}
         onChange={(e) => onChange(e.target.value ? parseInt(e.target.value) : null)}
         disabled={disabled}
-        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100 text-gray-900 bg-white"
+        className="field"
       >
         <option value="">— Select —</option>
         <option value="1">1 — Challenging</option>
@@ -579,4 +620,11 @@ function SubScore({
       </select>
     </div>
   )
+}
+// Stable, friendly colour per pupil (robot palette)
+const AVATAR_COLORS = ['#c2410c', '#be123c', '#1d4ed8', '#6d28d9', '#15803d', '#0369a1', '#a21caf']
+function avatarColor(name: string | null) {
+  let h = 0
+  for (const ch of name || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]
 }

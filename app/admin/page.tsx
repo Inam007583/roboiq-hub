@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import type { Profile, VenueRow, Session, Organization } from '@/lib/types'
-import Link from 'next/link'
 import ImportStudents from './ImportStudents'
+import { AppHeader, NEUTRAL_BRAND, useBrandColor } from '@/app/components/ui'
 
 interface Invite { email: string; full_name: string | null; role: string | null }
 
@@ -18,6 +18,7 @@ export default function AdminPage() {
   const [isSuper, setIsSuper] = useState(false)
   const [orgs, setOrgs] = useState<Organization[]>([])
   const [activeOrg, setActiveOrg] = useState<Organization | null>(null)
+  useBrandColor(activeOrg?.accent_color)
   const [invites, setInvites] = useState<Invite[]>([])
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [venues, setVenues] = useState<VenueRow[]>([])
@@ -264,8 +265,8 @@ export default function AdminPage() {
 
   // ----- session (rota) actions -----
   async function addSession() {
-    if (!sTitle.trim() || !sDate || !sVenue || !sInstructor) {
-      alert('Title, date, venue and instructor are required.')
+    if (!sTitle.trim() || !sDate || !sTime || !sVenue || !sInstructor) {
+      alert('Title, date, time, venue and instructor are required.')
       return
     }
     setSavingSession(true)
@@ -434,7 +435,7 @@ export default function AdminPage() {
     await loadSessionStudents(sessionId)
   }
   async function saveEdit(id: string) {
-    if (!eTitle.trim() || !eDate || !eInstructor) { alert('Title, date and primary instructor are required.'); return }
+    if (!eTitle.trim() || !eDate || !eTime || !eInstructor) { alert('Title, date, time and primary instructor are required.'); return }
     setSavingEdit(true)
     await supabase.from('sessions').update({
       title: eTitle.trim(),
@@ -456,7 +457,7 @@ export default function AdminPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Loading...</p>
+        <p className="text-ink-muted font-display text-lg">Loading…</p>
       </div>
     )
   }
@@ -465,34 +466,39 @@ export default function AdminPage() {
     profiles.find(p => p.id === id)?.full_name || profiles.find(p => p.id === id)?.email || '—'
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-indigo-50 to-purple-50 p-6">
-      <div className="max-w-4xl mx-auto">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div className="flex items-center gap-3">
-            {activeOrg?.logo_path && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={activeOrg.logo_path} alt={activeOrg.name} className="h-9 w-auto" />
-            )}
-            <h1 className="text-2xl font-bold text-gray-900">Admin</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            {isSuper && orgs.length > 1 && (
-              <select
-                value={activeOrg?.id ?? ''}
-                onChange={e => switchOrg(e.target.value)}
-                className="text-sm border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-gray-800"
-                title="Switch brand"
-              >
-                {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-              </select>
-            )}
-            <Link href="/dashboard" className="text-sm text-gray-600 hover:text-gray-900">← Dashboard</Link>
+    <div className="min-h-screen pb-16"
+      style={{ '--brand': activeOrg?.accent_color || NEUTRAL_BRAND } as React.CSSProperties}>
+      <AppHeader
+        logo={activeOrg?.logo_path}
+        brandName={activeOrg?.name}
+        orgs={isSuper ? orgs : []}
+        activeOrgId={activeOrg?.id}
+        onSwitchOrg={switchOrg}
+        isAdmin
+        current="admin"
+        userName={profiles.find(p => p.id === meId)?.full_name}
+        onSignOut={async () => { await supabase.auth.signOut(); router.push('/login') }}
+      />
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 mt-8">
+        <div className="clay pop-in p-6 sm:p-7 mb-6 flex items-center gap-5 overflow-hidden"
+          style={{ background: 'linear-gradient(135deg, rgb(255 255 255 / 0.95) 45%, var(--brand-soft))' }}>
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">{activeOrg?.name} · Admin</p>
+            <h1 className="text-3xl sm:text-4xl font-black mt-1">Control room</h1>
+            <p className="text-ink-muted mt-1">Instructors, venues, the weekly rota and class rosters.</p>
+            <nav className="flex flex-wrap gap-2 mt-4" aria-label="Admin sections">
+              {[['#instructors', 'Instructors', profiles.length], ['#venues', 'Venues', venues.length], ['#rota', 'Weekly rota', sessions.length], ['#rosters', 'Class rosters', null]].map(([href, label, n]) => (
+                <a key={href as string} href={href as string} className="btn btn-ghost btn-sm">
+                  {label}{n != null && <span className="chip bg-slate-100 text-ink-muted !px-2">{n}</span>}
+                </a>
+              ))}
+            </nav>
           </div>
         </div>
 
         {/* ===== Instructors ===== */}
-        <section className="bg-white rounded-xl shadow-sm p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Instructors</h2>
+        <section id="instructors" className="clay p-6 mb-6 scroll-mt-4">
+          <h2 className="text-xl font-black mb-4">Instructors</h2>
 
           <p className="text-sm text-gray-500 mb-3">
             Add an instructor by email below. They can then sign in with Google and they&apos;re in — no Google Console needed.
@@ -501,36 +507,36 @@ export default function AdminPage() {
           {/* Add instructor by email */}
           <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto_auto] gap-3 items-end mb-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Email</label>
-              <input value={iEmail} onChange={e => setIEmail(e.target.value)} placeholder="instructor@gmail.com" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+              <label className="label">Email</label>
+              <input value={iEmail} onChange={e => setIEmail(e.target.value)} placeholder="instructor@gmail.com" className="field" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Name (optional)</label>
-              <input value={iName} onChange={e => setIName(e.target.value)} placeholder="Full name" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+              <label className="label">Name (optional)</label>
+              <input value={iName} onChange={e => setIName(e.target.value)} placeholder="Full name" className="field" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Role</label>
-              <select value={iRole} onChange={e => setIRole(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white">
+              <label className="label">Role</label>
+              <select value={iRole} onChange={e => setIRole(e.target.value)} className="field">
                 <option value="instructor">Instructor</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
-            <button onClick={addInstructor} disabled={savingInvite} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+            <button onClick={addInstructor} disabled={savingInvite} className="btn btn-brand">
               {savingInvite ? 'Adding...' : 'Add instructor'}
             </button>
           </div>
 
           {invites.length > 0 && (
             <>
-              <p className="text-sm font-semibold text-indigo-700 mb-2">Invited — awaiting first sign-in ({invites.length})</p>
+              <p className="text-sm font-bold text-brand-strong mb-2">Invited — awaiting first sign-in ({invites.length})</p>
               <div className="space-y-2 mb-5">
                 {invites.map(inv => (
-                  <div key={inv.email} className="flex items-center justify-between p-3 bg-indigo-50 border border-indigo-200 rounded-lg">
+                  <div key={inv.email} className="clay-inset bg-brand-soft border-brand-line flex items-center justify-between gap-3 p-3">
                     <div>
                       <p className="font-medium text-gray-900">{inv.full_name || inv.email}</p>
                       <p className="text-xs text-gray-500">{inv.email} · {inv.role}</p>
                     </div>
-                    <button onClick={() => removeInvite(inv.email)} className="text-sm border border-red-300 text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50">Remove</button>
+                    <button onClick={() => removeInvite(inv.email)} className="btn btn-danger btn-sm">Remove</button>
                   </div>
                 ))}
               </div>
@@ -543,24 +549,24 @@ export default function AdminPage() {
               return (
                 <div key={p.id} className={`flex items-center justify-between p-3 border rounded-lg ${removed ? 'border-gray-200 bg-gray-50' : 'border-gray-100'}`}>
                   <div>
-                    <p className={`font-medium ${removed ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{p.full_name || '(no name)'}</p>
+                    <p className={`font-medium ${removed ? 'text-slate-500 line-through' : 'text-gray-900'}`}>{p.full_name || '(no name)'}</p>
                     <p className="text-xs text-gray-500">{p.email} · {p.role}{removed ? ' · removed' : ''}</p>
                   </div>
                   {p.id === meId ? (
-                    <span className="text-xs text-gray-400 font-medium">You</span>
+                    <span className="text-xs text-slate-500 font-medium">You</span>
                   ) : removed ? (
-                    <button onClick={() => restoreToBrand(p.id)} className="text-sm bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700">Restore</button>
+                    <button onClick={() => restoreToBrand(p.id)} className="btn btn-brand btn-sm">Restore</button>
                   ) : (
                     <div className="flex gap-2">
                       <button
                         onClick={() => setRole(p.id, p.role === 'admin' ? 'instructor' : 'admin')}
-                        className="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50"
+                        className="btn btn-ghost btn-sm"
                       >
                         {p.role === 'admin' ? 'Make instructor' : 'Make admin'}
                       </button>
                       <button
                         onClick={() => removeFromBrand(p.id, p.full_name || p.email || 'this instructor')}
-                        className="text-sm border border-red-300 text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50"
+                        className="btn btn-danger btn-sm"
                       >
                         Remove
                       </button>
@@ -569,28 +575,28 @@ export default function AdminPage() {
                 </div>
               )
             })}
-            {profiles.length === 0 && <p className="text-sm text-gray-400">No instructors yet.</p>}
+            {profiles.length === 0 && <p className="text-sm text-slate-500">No instructors yet.</p>}
           </div>
         </section>
 
         {/* ===== Venues ===== */}
-        <section className="bg-white rounded-xl shadow-sm p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Venues</h2>
+        <section id="venues" className="clay p-6 mb-6 scroll-mt-4">
+          <h2 className="text-xl font-black mb-4">Venues</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto_auto] gap-3 items-end mb-5">
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Name</label>
-              <input value={vName} onChange={e => setVName(e.target.value)} placeholder="e.g. Hornsey Centre" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+              <label className="label">Name</label>
+              <input value={vName} onChange={e => setVName(e.target.value)} placeholder="e.g. Hornsey Centre" className="field" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Address</label>
-              <input value={vAddress} onChange={e => setVAddress(e.target.value)} placeholder="Optional" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+              <label className="label">Address</label>
+              <input value={vAddress} onChange={e => setVAddress(e.target.value)} placeholder="Optional" className="field" />
             </div>
             <label className="flex items-center gap-2 text-sm text-gray-700 pb-2">
-              <input type="checkbox" checked={vPhotos} onChange={e => setVPhotos(e.target.checked)} className="w-4 h-4 accent-indigo-600" />
+              <input type="checkbox" checked={vPhotos} onChange={e => setVPhotos(e.target.checked)} className="w-4 h-4" />
               Photos
             </label>
-            <button onClick={addVenue} disabled={savingVenue} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+            <button onClick={addVenue} disabled={savingVenue} className="btn btn-brand">
               {savingVenue ? 'Adding...' : 'Add venue'}
             </button>
           </div>
@@ -600,13 +606,13 @@ export default function AdminPage() {
               const draft = reviewDrafts[v.id] ?? (v.review_url || '')
               const dirty = (reviewDrafts[v.id] ?? (v.review_url || '')) !== (v.review_url || '')
               return (
-                <div key={v.id} className="p-3 border border-gray-100 rounded-lg space-y-2">
+                <div key={v.id} className="clay-inset p-4 space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className={`font-medium ${v.active ? 'text-gray-900' : 'text-gray-400 line-through'}`}>{v.name}</p>
+                      <p className={`font-medium ${v.active ? 'text-gray-900' : 'text-slate-500 line-through'}`}>{v.name}</p>
                       <p className="text-xs text-gray-500">{v.address}{v.requires_photos ? ' · photos required' : ''}</p>
                     </div>
-                    <button onClick={() => toggleVenue(v.id, !v.active)} className="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50 shrink-0">
+                    <button onClick={() => toggleVenue(v.id, !v.active)} className="btn btn-ghost btn-sm shrink-0">
                       {v.active ? 'Deactivate' : 'Reactivate'}
                     </button>
                   </div>
@@ -615,12 +621,12 @@ export default function AdminPage() {
                       value={draft}
                       onChange={e => setReviewDrafts(prev => ({ ...prev, [v.id]: e.target.value }))}
                       placeholder="Google review link for this venue (optional)"
-                      className="flex-1 px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-900"
+                      className="field flex-1 !min-h-[40px]"
                     />
                     <button
                       onClick={() => saveVenueReview(v.id, v.review_url)}
                       disabled={savingReview === v.id || !dirty}
-                      className="text-sm border border-blue-300 text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-50 disabled:opacity-40 shrink-0"
+                      className="btn btn-ghost btn-sm shrink-0"
                     >
                       {savingReview === v.id ? 'Saving…' : 'Save link'}
                     </button>
@@ -630,74 +636,75 @@ export default function AdminPage() {
                       type="checkbox"
                       checked={!!v.survey_gated}
                       onChange={e => setVenueSurveyGate(v.id, e.target.checked)}
-                      className="w-4 h-4 accent-indigo-600"
+                      className="w-4 h-4"
                     />
                     End-of-term survey gate
-                    <span className="text-xs text-gray-400">— parents answer the survey before the report unlocks</span>
+                    <span className="text-xs text-slate-500">— parents answer the survey before the report unlocks</span>
                   </label>
                 </div>
               )
             })}
-            {venues.length === 0 && <p className="text-sm text-gray-400">No venues yet.</p>}
+            {venues.length === 0 && <p className="text-sm text-slate-500">No venues yet.</p>}
           </div>
         </section>
 
         {/* ===== Weekly rota ===== */}
-        <section className="bg-white rounded-xl shadow-sm p-6">
+        <section id="rota" className="clay p-6 scroll-mt-4">
           <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-            <h2 className="text-xl font-semibold text-gray-900">Weekly rota</h2>
+            <h2 className="text-xl font-black">Weekly rota</h2>
             {sessions.length > 0 && (
               <button
                 onClick={renewRota}
                 disabled={renewing}
-                className="text-sm bg-emerald-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-emerald-700 disabled:opacity-50"
+                className="btn btn-ghost"
                 title="Copy this week's rota forward 7 days with blank feedback"
               >
-                {renewing ? 'Renewing…' : '↻ Renew for next week'}
+                <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" className={renewing ? 'animate-spin' : ''}><path d="M16 10a6 6 0 1 1-1.76-4.24M16 4v3.5h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {renewing ? 'Renewing…' : 'Renew for next week'}
               </button>
             )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Instructor</label>
-              <select value={sInstructor} onChange={e => setSInstructor(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white">
+              <label className="label">Instructor</label>
+              <select value={sInstructor} onChange={e => setSInstructor(e.target.value)} className="field">
                 <option value="">— Select instructor —</option>
                 {profiles.map(p => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Venue</label>
-              <select value={sVenue} onChange={e => setSVenue(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white">
+              <label className="label">Venue</label>
+              <select value={sVenue} onChange={e => setSVenue(e.target.value)} className="field">
                 <option value="">— Select venue —</option>
                 {venues.filter(v => v.active).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Title</label>
-              <input value={sTitle} onChange={e => setSTitle(e.target.value)} placeholder="e.g. Intermediate Coding" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+              <label className="label">Title</label>
+              <input value={sTitle} onChange={e => setSTitle(e.target.value)} placeholder="e.g. Intermediate Coding" className="field" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Date</label>
-                <input type="date" value={sDate} onChange={e => setSDate(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+                <label className="label">Date</label>
+                <input type="date" value={sDate} onChange={e => setSDate(e.target.value)} className="field" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Time</label>
-                <input type="time" value={sTime} onChange={e => setSTime(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+                <label className="label">Time *</label>
+                <input type="time" value={sTime} onChange={e => setSTime(e.target.value)} className="field" />
               </div>
             </div>
           </div>
 
           {/* Additional instructors — all assigned instructors see this session */}
           <div className="mb-3">
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Additional instructors (optional)</label>
+            <label className="label">Additional instructors (optional)</label>
             <div className="flex flex-wrap gap-3">
               {profiles.filter(p => p.id !== sInstructor).map(p => (
                 <label key={p.id} className="flex items-center gap-1.5 text-sm text-gray-700">
                   <input
                     type="checkbox"
-                    className="w-4 h-4 accent-indigo-600"
+                    className="w-4 h-4"
                     checked={sCoInstructors.includes(p.id)}
                     onChange={e => setSCoInstructors(prev =>
                       e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id)
@@ -707,34 +714,34 @@ export default function AdminPage() {
                 </label>
               ))}
               {profiles.filter(p => p.id !== sInstructor).length === 0 && (
-                <span className="text-xs text-gray-400">No other instructors yet.</span>
+                <span className="text-xs text-slate-500">No other instructors yet.</span>
               )}
             </div>
           </div>
 
-          <button onClick={addSession} disabled={savingSession} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 mb-5">
+          <button onClick={addSession} disabled={savingSession} className="btn btn-brand mb-5">
             {savingSession ? 'Adding...' : 'Add to rota'}
           </button>
 
           <div className="space-y-2">
             {sessions.map(s => (
               editingId === s.id ? (
-                <div key={s.id} className="p-3 border border-indigo-200 bg-indigo-50/40 rounded-lg space-y-3">
+                <div key={s.id} className="clay-inset border-brand-line bg-brand-soft p-4 space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    <input value={eTitle} onChange={e => setETitle(e.target.value)} placeholder="Title" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-                    <select value={eInstructor} onChange={e => setEInstructor(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white">
+                    <input value={eTitle} onChange={e => setETitle(e.target.value)} placeholder="Title" className="field" />
+                    <select value={eInstructor} onChange={e => setEInstructor(e.target.value)} className="field">
                       <option value="">— Primary instructor —</option>
                       {profiles.map(p => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
                     </select>
-                    <input type="date" value={eDate} onChange={e => setEDate(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-                    <input type="time" value={eTime} onChange={e => setETime(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+                    <input type="date" value={eDate} onChange={e => setEDate(e.target.value)} className="field" />
+                    <input type="time" value={eTime} onChange={e => setETime(e.target.value)} className="field" />
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-gray-700 mb-1">Additional instructors</p>
                     <div className="flex flex-wrap gap-3">
                       {profiles.filter(p => p.id !== eInstructor).map(p => (
                         <label key={p.id} className="flex items-center gap-1.5 text-sm text-gray-700">
-                          <input type="checkbox" className="w-4 h-4 accent-indigo-600"
+                          <input type="checkbox" className="w-4 h-4"
                             checked={eCoInstructors.includes(p.id)}
                             onChange={ev => setECoInstructors(prev => ev.target.checked ? [...prev, p.id] : prev.filter(x => x !== p.id))} />
                           {p.full_name || p.email}
@@ -743,39 +750,39 @@ export default function AdminPage() {
                     </div>
                   </div>
                   {/* Pupils on this session */}
-                  <div className="border-t border-indigo-200 pt-3">
+                  <div className="border-t-2 border-brand-line pt-3">
                     <p className="text-xs font-semibold text-gray-700 mb-2">Pupils ({eStudents.length})</p>
                     <div className="space-y-1.5 mb-3">
                       {eStudents.map(st => (
-                        <div key={st.id} className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-3 py-1.5">
+                        <div key={st.id} className="flex items-center justify-between bg-white border-2 border-slate-200 rounded-xl px-3 py-1.5">
                           <div className="min-w-0">
                             <span className="text-sm text-gray-900">{st.full_name}</span>
-                            {st.level ? <span className="text-xs text-gray-400 ml-2">{st.level}</span> : null}
+                            {st.level ? <span className="text-xs text-slate-500 ml-2">{st.level}</span> : null}
                             {st.parent_email || st.parent_email_2
-                              ? <span className="text-xs text-gray-400 ml-2 truncate">· {[st.parent_email, st.parent_email_2].filter(Boolean).join(', ')}</span>
+                              ? <span className="text-xs text-slate-500 ml-2 truncate">· {[st.parent_email, st.parent_email_2].filter(Boolean).join(', ')}</span>
                               : <span className="text-xs text-amber-600 ml-2">· no parent email</span>}
                           </div>
                           <button onClick={() => deleteStudentFromSession(st.id, s.id)} className="text-xs text-red-600 hover:text-red-800 px-2 shrink-0" title="Remove pupil">✕</button>
                         </div>
                       ))}
-                      {eStudents.length === 0 && <p className="text-xs text-gray-400">No pupils on this session yet.</p>}
+                      {eStudents.length === 0 && <p className="text-xs text-slate-500">No pupils on this session yet.</p>}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input value={nsName} onChange={e => setNsName(e.target.value)} placeholder="Pupil name" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-                      <input value={nsLevel} onChange={e => setNsLevel(e.target.value)} placeholder="Level (optional)" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-                      <input value={nsEmail} onChange={e => setNsEmail(e.target.value)} placeholder="Parent email" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
-                      <input value={nsEmail2} onChange={e => setNsEmail2(e.target.value)} placeholder="Parent email 2 (optional)" className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900" />
+                      <input value={nsName} onChange={e => setNsName(e.target.value)} placeholder="Pupil name" className="field" />
+                      <input value={nsLevel} onChange={e => setNsLevel(e.target.value)} placeholder="Level (optional)" className="field" />
+                      <input value={nsEmail} onChange={e => setNsEmail(e.target.value)} placeholder="Parent email" className="field" />
+                      <input value={nsEmail2} onChange={e => setNsEmail2(e.target.value)} placeholder="Parent email 2 (optional)" className="field" />
                     </div>
-                    <button onClick={() => addStudentToSession(s.id)} className="mt-2 text-sm border border-indigo-300 text-indigo-700 px-3 py-1.5 rounded-lg hover:bg-indigo-50">+ Add pupil</button>
+                    <button onClick={() => addStudentToSession(s.id)} className="btn btn-ghost btn-sm mt-2">+ Add pupil</button>
                   </div>
 
                   <div className="flex gap-2">
-                    <button onClick={() => saveEdit(s.id)} disabled={savingEdit} className="text-sm bg-indigo-600 text-white px-4 py-1.5 rounded-lg hover:bg-indigo-700 disabled:opacity-50">{savingEdit ? 'Saving...' : 'Save'}</button>
-                    <button onClick={cancelEdit} className="text-sm border border-gray-300 text-gray-700 px-4 py-1.5 rounded-lg hover:bg-gray-50">Cancel</button>
+                    <button onClick={() => saveEdit(s.id)} disabled={savingEdit} className="btn btn-brand btn-sm">{savingEdit ? 'Saving...' : 'Save'}</button>
+                    <button onClick={cancelEdit} className="btn btn-ghost btn-sm">Cancel</button>
                   </div>
                 </div>
               ) : (
-                <div key={s.id} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg">
+                <div key={s.id} className="clay-inset flex items-center justify-between gap-3 p-3">
                   <div>
                     <p className="font-medium text-gray-900">{s.title}</p>
                     <p className="text-xs text-gray-500">
@@ -783,21 +790,21 @@ export default function AdminPage() {
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => startEdit(s)} className="text-sm border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-50">Edit</button>
-                    <button onClick={() => deleteSession(s.id)} className="text-sm border border-red-300 text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50">Delete</button>
+                    <button onClick={() => startEdit(s)} className="btn btn-ghost btn-sm">Edit</button>
+                    <button onClick={() => deleteSession(s.id)} className="btn btn-danger btn-sm">Delete</button>
                   </div>
                 </div>
               )
             ))}
-            {sessions.length === 0 && <p className="text-sm text-gray-400">No sessions scheduled.</p>}
+            {sessions.length === 0 && <p className="text-sm text-slate-500">No sessions scheduled.</p>}
           </div>
         </section>
 
         {/* ===== Class rosters ===== */}
-        <div className="mt-6">
+        <div id="rosters" className="mt-6 scroll-mt-4">
           <ImportStudents venues={venues} orgId={activeOrg?.id ?? null} onChanged={() => loadAll()} />
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }
